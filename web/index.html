@@ -113,7 +113,7 @@ footer{font-size:14px;color:var(--soft)}
         <div class="fact"><b>2 bits</b><span>per weight: every weight is &minus;1, 0 or +1</span></div>
         <div class="fact"><b>0</b><span>multiplications in the matrix maths</span></div>
       </div>
-      <p class="keys">Keys: <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd> d-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Shift</kbd> Select. B returns to the menu, where you can pick an opening line and a temperature.</p>
+      <p class="keys">Keys: <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd> d-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Shift</kbd> Select. B returns to the menu, where you can pick an opening line and a temperature. To write your own opening, pick <b>(type your own)</b>, type it on your keyboard and press <kbd>Enter</kbd>.</p>
       <div class="row">
         <button class="btn" id="sound" type="button">Turn on sound</button>
         <button class="btn ghost" id="restart" type="button">Restart</button>
@@ -183,6 +183,10 @@ footer{font-size:14px;color:var(--soft)}
   const soundBtn = document.getElementById('sound');
   const led = document.getElementById('led');
   let gb = null, rom = null, audio = null, soundOn = false, held = 0, padHeld = 0, autoA = -1;
+  // The ROM's keyboard screen reads typed characters from a mailbox in HRAM (gb/main.asm):
+  // HINJ takes one character at a time (8 = delete, 13 = done); HOSK is 1 while the screen is up.
+  const HINJ = 0xFFFC, HOSK = 0xFFFD, typed = [];
+  const oskOn = () => gb !== null && gb.read(HOSK) === 1;
 
   const parts = [
     ['Token embeddings for the gates', 512, '#c4274f'],
@@ -231,6 +235,8 @@ footer{font-size:14px;color:var(--soft)}
     while (acc >= FRAME && n < 4) {
       if (autoA >= 0) { gb.buttons = autoA <= 4 ? 1 : 0; autoA--; }
       else gb.buttons = held | padHeld;
+      if (!oskOn()) typed.length = 0;
+      else if (typed.length && gb.read(HINJ) === 0) gb.write(HINJ, typed.shift());
       gb.runFrame(); acc -= FRAME; n++;
     }
     if (n) { px.set(gb.frame); ctx.putImageData(img, 0, 0); }
@@ -249,9 +255,25 @@ footer{font-size:14px;color:var(--soft)}
   }
   const keymap = { ArrowRight: 4, ArrowLeft: 5, ArrowUp: 6, ArrowDown: 7, KeyX: 0, KeyK: 0, KeyZ: 1, KeyJ: 1, Enter: 3, ShiftLeft: 2, ShiftRight: 2, Backspace: 2 };
   addEventListener('keydown', e => {
-    if (e.code in keymap && !e.target.closest('input,textarea')) {
+    if (e.target.closest('input,textarea')) return;
+    if (oskOn() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // on the keyboard screen, typing goes into the opening line; arrows still move the cursor
+      let code = 0;
+      if (e.key === 'Enter') code = 13;
+      else if (e.key === 'Backspace') code = 8;
+      else if (e.key.length === 1 && e.key >= ' ' && e.key <= '~') code = e.key.charCodeAt(0);
+      if (code) { typed.push(code); autoA = -1; e.preventDefault(); return; }
+      if (e.key === 'Shift') return;
+    }
+    if (e.code in keymap) {
       held |= 1 << keymap[e.code]; autoA = -1; e.preventDefault();
     }
+  });
+  addEventListener('paste', e => {
+    if (!oskOn()) return;
+    const t = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g, ' ');
+    for (const ch of t) { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) typed.push(c); }
+    e.preventDefault();
   });
   addEventListener('keyup', e => { if (e.code in keymap) held &= ~(1 << keymap[e.code]); });
   addEventListener('blur', () => { held = 0; padHeld = 0; });
@@ -303,7 +325,10 @@ footer{font-size:14px;color:var(--soft)}
     'Copy it to a flash cartridge (for example an EverDrive GB X7) and play it on a\n' +
     'Game Boy Color or a ModRetro Chromatic.\n\n' +
     'Controls: d-pad picks an opening line and temperature, A starts a story,\n' +
-    'B returns to the menu, SELECT toggles the typing sound.\n';
+    'B returns to the menu, SELECT toggles the typing sound.\n\n' +
+    'To write your own opening, pick (type your own) on the menu. On the keyboard\n' +
+    'screen, the d-pad and A type, B deletes, SELECT switches capitals and START\n' +
+    'begins the story.\n';
   if (window.claude && window.claude.use) {
     window.claude.use('downloads').then(dl => {
       if (!dl) return;

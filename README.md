@@ -10,7 +10,7 @@
 ## Playing it
 
 1. Copy `storyteller.gbc` to a flash cart: EverDrive GB X5/X7, ModRetro's Codex Cartridge (untested), or any reflashable MBC5 cart with at least 1 MB, written with a programmer such as a GBxCart RW.
-2. On the menu, the d-pad picks an opening line and the temperature, and A starts a story.
+2. On the menu, the d-pad picks an opening line and the temperature, and A starts a story. The last entry, "(type your own)", lets you write the opening line yourself.
 3. While a story is running, B goes back to the menu and SELECT turns the typing blips on or off. When a story ends, A writes another one from the same opening.
 
 Chromatic owners report the EverDrive GB X7 working. The EZ-Flash Junior reportedly has trouble with Color ROMs over 128 KB on the Chromatic.
@@ -21,6 +21,16 @@ Example, written by the integer model at temperature 0.7 with no opening line gi
 >
 > Then, something unexpected happened. The mole was stirrong! Tom and Sue became the best of friends. They played every day together and had lots of fun.
 
+## Typing your own opening
+
+Pick "(type your own)" on the menu and an on-screen keyboard appears. The d-pad moves between keys and A types the one that is highlighted. B deletes, SELECT (or the SHIFT key) makes the next letter a capital, and START (or the GO key) begins the story. Capitals start out on for the first letter. An opening can be up to 60 characters long. Press B on an empty line to go back to the menu. The Game Boy keeps your line, so you can come back to it, change it, or press A at the end of a story for another one from the same opening.
+
+![The menu, the keyboard screen, and a story from a typed opening](release/v2/typed_opening.png)
+
+The keys are the letters, the digits and `, . ! ? ' " - : ; ( ) & / +`. In the web demo you can type on your computer's keyboard instead, or paste, and use the model's other characters too (`# $ * [ _` and the backtick). Characters the model never saw in training (`% < = > @ \ ] ^ { | } ~`) are skipped.
+
+The Game Boy tokenizes your text itself, with the same rules as `src/bpe.py`. It first cuts the text into pieces: contractions such as 's and 'll, a word with the space before it, a single digit, a run of punctuation, or a run of spaces. Then it merges pairs of symbols inside each piece, lowest merge rank first, using a 3 KB merge table in ROM. `src/kb_test.py` types 1,000 openings into the ROM in PyBoy, random strings and pieces of real stories, and checks every token against `bpe.py`.
+
 ## How it fits
 
 | Part | ROM |
@@ -28,7 +38,7 @@ Example, written by the integer model at temperature 0.7 with no opening line gi
 | Gate embeddings: 512 tokens x (r, z, n) x 256, int8 | 512 KB |
 | Bigram logit table: 512 x 512, int8 | 256 KB |
 | Ternary weight streams: 1280 rows x 64 bytes | 80 KB |
-| Code, font, token strings, math tables | 32 KB |
+| Code, font, token strings, merge table, math tables | 32 KB |
 | Free | 144 KB |
 
 Per token, the CPU runs one GRU step plus the output layer:
@@ -53,11 +63,13 @@ src/
   gen_rom.py    writes ROM data: weight streams, LUTs, embeddings, strings
   font.py       8x8 font
   emu_test.py   PyBoy test: runs the ROM, compares tokens with gbref
+  kb_test.py    PyBoy test: types openings, compares the ROM's tokens with bpe.py
   samples.py    prints sample stories from an integer model
   record_gif.py records the demo GIF from the ROM in PyBoy
 gb/
   main.asm      init, menu, text engine (word wrap, scrolling), status bar
   story.asm     story loop, sound blips
+  keyboard.asm  on-screen keyboard and the BPE tokenizer for typed openings
   nn.asm        matmul kernel, table build, GRU update, sampler, RNG
   data.asm      ROM layout
   build.sh      builds build/storyteller.gbc from an intmodel.npz
@@ -66,7 +78,7 @@ web/
   index.html    browser demo page
   test_node.js  headless check of gbc.js against the reference
 runs/           training logs and weights for both runs (params.pkl, intmodel.npz)
-release.sh      export, build, both emulator checks, samples and GIF in one go
+release.sh      export, build, emulator and tokenizer checks, samples and GIF in one go
 release/v1/     the first ROM, kept for comparison
 release/v2/     the current ROM with its samples and emulator screenshots
 ```
@@ -92,6 +104,10 @@ cd gb && ./build.sh ../runs/d256_q2/intmodel.npz
 
 ```bash
 cd src && python3 emu_test.py ../runs/d256_q2/intmodel.npz 200
+```
+
+```bash
+cd src && python3 kb_test.py 1000
 ```
 
 The whole pipeline, from trained weights to a checked ROM with samples and a GIF:

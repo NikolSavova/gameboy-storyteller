@@ -21,8 +21,10 @@ def load_syms(path):
     return syms
 
 
-def main(npz, n_tokens=40, prompt_sel=0, shots=None, seed_override=None):
+def main(npz, n_tokens=40, prompt_sel=0, shots=None, seed_override=None, custom_text=None):
+    """custom_text: type this opening on the keyboard screen instead of picking prompt_sel."""
     S = load_syms(SYM)
+    meta = json.load(open(SYM.replace('storyteller.sym', 'meta.json')))
     pb = PyBoy(ROM, window='null', cgb=True, sound_emulated=False)
     pb.set_emulation_speed(0)
     mem = pb.memory
@@ -32,10 +34,27 @@ def main(npz, n_tokens=40, prompt_sel=0, shots=None, seed_override=None):
     if shots:
         pb.tick(1, True)
         pb.screen.image.convert('RGB').save(f'{shots}_menu.png')
-    for _ in range(prompt_sel):
-        pb.button('down'); pb.tick(4, False)
-    pb.button('a')
-    pb.tick(2, False)
+    if custom_text is None:
+        for _ in range(prompt_sel):
+            pb.button('down'); pb.tick(4, False)
+        pb.button('a')
+        pb.tick(2, False)
+        prompt_text = meta['prompts'][prompt_sel][1]
+    else:                       # the entry after the fixed prompts opens the keyboard screen
+        for _ in range(len(meta['prompts'])):
+            pb.button('down'); pb.tick(4, False)
+        pb.button('a')
+        while mem[S['hOskOn']] != 1:
+            pb.tick(1, False)
+        for c in custom_text + '\r':       # typed through the mailbox; \r = done
+            while mem[S['hInj']]:
+                pb.tick(1, False)
+            mem[S['hInj']] = ord(c)
+            pb.tick(1, False)
+        while mem[S['wPhase']] != 1:
+            pb.tick(1, False)
+        pb.tick(1, False)
+        prompt_text = custom_text.strip(' ')
     frame0 = pb.frame_count if hasattr(pb, 'frame_count') else 0
     seed = mem[S['wSeed']] | (mem[S['wSeed'] + 1] << 8)
     print('seed', hex(seed), 'phase', mem[S['wPhase']])
@@ -63,8 +82,6 @@ def main(npz, n_tokens=40, prompt_sel=0, shots=None, seed_override=None):
     pb.stop(save=False)
     m = IntModel(npz)
     tok = BPE.load('../data/bpe512.json')
-    meta = json.load(open(SYM.replace('storyteller.sym', 'meta.json')))
-    prompt_text = meta['prompts'][prompt_sel][1]
     ids = tok.encode(prompt_text) if prompt_text else []
     ref = generate(m, ids, n_max=len(toks), temp_idx=meta['default_temp'], seed=seed)
     ok = ref[:len(toks)] == toks

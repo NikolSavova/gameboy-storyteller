@@ -19,18 +19,18 @@ Story:
     ; locate prompt record: [len, label][len, text][n, ids...]
     ld a, [wPromptSel]
     call PromptAddr
-    ld a, [hl+]
+    call PRead
     ld e, a
     ld d, 0
     add hl, de              ; skip label
     push hl
     call PrintLStr          ; print prompt text
     pop hl
-    ld a, [hl+]
+    call PRead
     ld e, a
     ld d, 0
     add hl, de              ; skip text
-    ld a, [hl+]             ; number of prompt tokens
+    call PRead              ; number of prompt tokens
     ld [wPromptLeft], a
     ld a, l
     ld [wPromptPtr], a
@@ -59,9 +59,9 @@ Story:
     ld a, [hl+]
     ld h, [hl]
     ld l, a
-    ld a, [hl+]
+    call PRead
     ldh [hTokL], a
-    ld a, [hl+]
+    call PRead
     ldh [hTokH], a
     ld a, l
     ld [wPromptPtr], a

@@ -45,3 +45,9 @@ FOR N, 16
 SECTION "Big{d:N}", ROMX[$4000], BANK[BANK_BIG + N]
     INCBIN "build/bigram.bin", N * 16384, 16384
 ENDR
+
+; tokenizer tables for typed openings (see gen_rom.py): bank BANK_STR, after the token strings
+SECTION "Tokenizer", ROMX[$6000], BANK[BANK_STR]
+CharTok::    INCBIN "build/merges.bin", 0, 128          ; ASCII -> base token id, 0 = unknown
+MergeIdx::   INCBIN "build/merges.bin", 128, 1024       ; left id -> merge list pointer, 0 = none
+MergeLists:: INCBIN "build/merges.bin", 1152            ; (right, result) words, ended by $FFFF

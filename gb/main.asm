@@ -17,6 +17,7 @@ DEF HQP     EQU $DE     ; int6 quantized state
 DEF TEXT_ROWS   EQU 17  ; text rows above the status bar
 DEF LINE_W      EQU 20
 DEF MAX_TOKENS  EQU 700
+DEF CUSTOM_MAX  EQU 60   ; characters in a typed opening
 DEF TILE_CURSOR EQU 95
 DEF KINIT       EQU (-128 * 64) & $FFFF   ; removes the +128 bias of 64 table entries
 
@@ -30,6 +31,10 @@ wOut::     ds $600
 wH16L::    ds 256
 wH16H::    ds 256
 wHQ::      ds 256
+
+; the typed opening, as a prompt record [0][len][text][n][ids], read through PRead
+SECTION "Custom prompt", WRAMX[$D000], BANK[2]
+wCustRec::    ds 3 + 3 * CUSTOM_MAX
 
 SECTION "WRAMX vars", WRAMX[$DF00], BANK[1]
 wSavedSP::    ds 2
@@ -53,6 +58,12 @@ wSeed::       ds 2      ; RNG seed of the current story (for verification)
 wPhase::      ds 1      ; 0 menu, 1 thinking, 2 story ended
 wSound::      ds 1
 wJoyLatch::   ds 1
+wPromptBank:: ds 1      ; WRAM bank of the current prompt record (2 = typed opening)
+
+; fixed addresses, so the web page can type into the keyboard screen
+SECTION "Mailbox", HRAM[$FFFC]
+hInj::   ds 1           ; character to insert, 8 = delete, 13 = done, 0 = nothing
+hOskOn:: ds 1           ; 1 while the keyboard screen is shown
 
 SECTION "HRAM vars", HRAM
 hOutPage:: ds 1
@@ -227,6 +238,17 @@ Start:
     ldh [hRandH], a
     ld a, DEFAULT_TEMP
     ld [wTempSel], a
+    xor a
+    ldh [hInj], a
+    ldh [hOskOn], a
+    ld a, 2                 ; empty typed opening
+    ldh [rWBK], a
+    xor a
+    ld [wCustRec], a
+    ld [wCustRec + 1], a
+    ld [wCustRec + 2], a
+    ld a, 1
+    ldh [rWBK], a
     call SoundInit
     jp Menu
 
@@ -688,14 +710,14 @@ PrintToken:
     jr nz, .l
     ret
 
-; PrintLStr: HL = length-prefixed string in ROM0
+; PrintLStr: HL = length-prefixed string in the current prompt record
 PrintLStr:
-    ld a, [hl+]
+    call PRead
     or a
     ret z
     ld b, a
 .l:
-    ld a, [hl+]
+    call PRead
     push hl
     push bc
     call PutChar
@@ -758,8 +780,11 @@ Menu:
     ld a, b
     cp NUM_PROMPTS
     jr nz, .pl
+    ld hl, StrCustomLbl
+    ld bc, ((8 + NUM_PROMPTS) << 8) | 3
+    call DrawStrZ
     ld hl, StrTempLbl
-    ld bc, (15 << 8) | 1
+    ld bc, (16 << 8) | 1
     call DrawStrZ
     ld hl, StrMenuStatus
     call DrawStatus
@@ -796,7 +821,7 @@ Menu:
 .down:
     ld a, [wPromptSel]
     inc a
-    cp NUM_PROMPTS
+    cp NUM_PROMPTS + 1
     jr z, .loop
     ld [wPromptSel], a
     jr .redraw
@@ -815,6 +840,13 @@ Menu:
     ld [wTempSel], a
     jr .redraw
 .go:
+    ld a, [wPromptSel]
+    cp NUM_PROMPTS
+    jp z, Keyboard
+    call SeedRng
+    jp Story
+
+SeedRng:
     ldh a, [rDIV]
     ld b, a
     ldh a, [hRandH]
@@ -823,14 +855,24 @@ Menu:
     ld b, a
     ldh a, [hRandL]
     or b
-    jr nz, .seedok
+    ret nz
     ld a, 1
     ldh [hRandL], a
-.seedok:
-    jp Story
+    ret
 
-; PromptAddr: A = index -> HL = record
+; PromptAddr: A = index -> HL = record; sets the record's WRAM bank for PRead
 PromptAddr:
+    cp NUM_PROMPTS
+    jr nz, .rom
+    ld a, 2
+    ld [wPromptBank], a
+    ld hl, wCustRec
+    ret
+.rom:
+    ld e, a
+    ld a, 1
+    ld [wPromptBank], a
+    ld a, e
     add a, a
     ld e, a
     ld d, 0
@@ -861,7 +903,7 @@ DrawMenuSel:
     pop bc
     inc b
     ld a, b
-    cp NUM_PROMPTS
+    cp NUM_PROMPTS + 1
     jr nz, .l
     ; temperature value: TempNames + 3*sel
     ld a, [wTempSel]
@@ -872,7 +914,7 @@ DrawMenuSel:
     ld d, 0
     ld hl, TempNames
     add hl, de
-    ld bc, (15 << 8) | 15
+    ld bc, (16 << 8) | 15
     ld d, 3
 .t:
     ld a, [hl+]
@@ -899,6 +941,18 @@ StrStory:      db " B:back to menu", 0
 StrTheEnd:     db 15, "  ~ The End ~  "
 StrEndStatus:  db " A:again  B:menu", 0
 
+; PRead: A = [HL+] from the current prompt record (ROM, or WRAM bank 2); keeps BC, D
+PRead:
+    ld a, [wPromptBank]
+    ldh [rWBK], a
+    ld e, [hl]
+    inc hl
+    ld a, 1
+    ldh [rWBK], a
+    ld a, e
+    ret
+
 INCLUDE "story.asm"
+INCLUDE "keyboard.asm"
 INCLUDE "nn.asm"
 INCLUDE "data.asm"

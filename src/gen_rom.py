@@ -99,8 +99,34 @@ def main(npz, bpe_path, out):
     tbl = bytearray()
     for o in offs:
         tbl += bytes([o & 0xFF, o >> 8])
-    assert len(tbl) + len(strs) <= 16384
+    assert len(tbl) + len(strs) <= 0x2000      # the tokenizer tables start at $6000
     w('tokstr.bin', tbl + strs)
+
+    # tokenizer tables for typed openings, bank BANK_STR at $6000:
+    #   $6000 char -> base token id (0 = not in the vocabulary)
+    #   $6080 per left token id: pointer to its merge list (0 = no merges)
+    #   $6480 merge lists: (right id, result id) as little-endian words, ended by $FFFF
+    # The ROM picks the pair with the smallest result id, which only equals BPE's
+    # lowest-rank-first rule because result ids are assigned in merge order:
+    nbase = len(tok.vocab) - len(tok.merges)
+    assert all(tok.tok_id[a + b] == nbase + r for r, (a, b) in enumerate(tok.merges))
+    char_tok = bytearray(128)
+    for i in range(1, nbase):
+        char_tok[ord(tok.vocab[i])] = i
+    by_left = {}
+    for a, b in tok.merges:
+        by_left.setdefault(tok.tok_id[a], []).append((tok.tok_id[b], tok.tok_id[a + b]))
+    idx = bytearray(2 * V)
+    lists = bytearray()
+    for left in sorted(by_left):
+        p = 0x6480 + len(lists)
+        idx[2 * left], idx[2 * left + 1] = p & 0xFF, p >> 8
+        for right, res in by_left[left]:
+            lists += bytes([right & 0xFF, right >> 8, res & 0xFF, res >> 8])
+        lists += b'\xff\xff'
+    blob = char_tok + idx + lists
+    assert len(char_tok) + len(idx) == 0x480 and 0x6000 + len(blob) <= 0x8000
+    w('merges.bin', blob)
 
     # prompts
     lines = ['; generated prompts', 'SECTION "Prompts", ROM0', 'PromptTable:']

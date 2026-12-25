@@ -18,6 +18,17 @@ for (let k = 0; k < promptSel; k++) {
 }
 gb.buttons = 0x01; for (let i = 0; i < 3; i++) gb.runFrame();
 gb.buttons = 0;
+const custom = process.argv[6];   // optional: type this opening on the keyboard screen
+if (custom !== undefined) {
+  let f = 0;
+  while (gb.read(sym.hOskOn) !== 1 && f++ < 600) gb.runFrame();
+  for (const ch of custom + '\r') {
+    while (gb.read(sym.hInj) !== 0) gb.runFrame();
+    gb.write(sym.hInj, ch.charCodeAt(0)); gb.runFrame();
+  }
+  while (gb.read(sym.wPhase) !== 1 && f++ < 2400) gb.runFrame();
+  gb.runFrame();
+}
 const rd = (a) => gb.read(a);
 const seed = rd(sym.wSeed) | (rd(sym.wSeed + 1) << 8);
 const toks = [], frames = [];
