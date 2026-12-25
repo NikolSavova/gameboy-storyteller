@@ -1,0 +1,10 @@
+# TinyStories text and token files (3.6 GB): see README
+data/*
+!data/bpe512.json
+gb/build/
+__pycache__/
+*.pyc
+runs/*.log
+storyteller_project.zip
+emu_shot_*.png
+font_preview.png

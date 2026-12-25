@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storyteller Game Boy ROM</title>
+<meta name="claude:search" content="A playable in-browser Game Boy Color emulator running Storyteller, a homebrew ROM with a tiny ternary-weight recurrent language model that writes children's stories. Pick an opening line with the on-screen d-pad and buttons and watch the handheld type a story word by word. Styled as a handheld console, with an explainer of how the model fits and runs in a 1 MB cartridge. Also: GBC homebrew, tiny LLM, TinyStories.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,400;0,500;0,700;1,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#141216);--ink:light-dark(#17151a,#f1edf2);--soft:light-dark(#5d5763,#b9b2bf);
+  --line:light-dark(#e7e3ea,#2b2830);--panel:light-dark(#f6f3f7,#1d1a20);
+  --berry:#c4274f;--berry-d:#8e1838;--berry-l:#e04a70;--key:#2a2830;--paper:#f2ead0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 12px;font-weight:700}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.1;margin:0 0 14px;font-weight:700}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:66ch}
+a{color:var(--berry)}
+.hero{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lede{font-size:18px;color:var(--soft)}
+
+/* the handheld */
+.gb{width:min(380px,100%);margin:0 auto;padding:22px 22px 28px;border-radius:20px 20px 70px 20px;
+  background:linear-gradient(165deg,var(--berry-l),var(--berry) 38%,var(--berry-d));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -6px 0 rgba(0,0,0,.18),0 24px 40px -18px rgba(80,10,30,.55);
+  user-select:none;-webkit-user-select:none;touch-action:none}
+.bezel{background:#37353d;border-radius:12px 12px 40px 12px;padding:16px 22px 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.5)}
+canvas{display:block;width:100%;aspect-ratio:160/144;image-rendering:pixelated;background:var(--paper);border-radius:2px}
+.brand{margin:10px 0 0;color:#cfc9d6;font-size:13px;font-weight:700;font-style:italic;text-align:center}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5a4f;margin-right:8px;box-shadow:0 0 6px #ff5a4f;vertical-align:1px}
+.pads{display:grid;grid-template-columns:auto 1fr auto;align-items:center;margin-top:28px}
+.dpad{position:relative;width:118px;height:118px}
+.dpad button{position:absolute;width:40px;height:40px;background:var(--key);border:0;padding:0}
+.dpad .u{left:39px;top:0;border-radius:6px 6px 0 0}.dpad .d{left:39px;bottom:0;border-radius:0 0 6px 6px}
+.dpad .l{left:0;top:39px;border-radius:6px 0 0 6px}.dpad .r{right:0;top:39px;border-radius:0 6px 6px 0}
+.dpad::after{content:"";position:absolute;left:39px;top:39px;width:40px;height:40px;background:var(--key)}
+.ab{display:flex;gap:16px;transform:rotate(-24deg);justify-self:end}
+.ab button{width:54px;height:54px;border-radius:50%;background:var(--key);border:0;color:#d6d0dc;font:700 15px Rubik,sans-serif;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.4),0 2px 0 rgba(255,255,255,.2)}
+.ab .b{margin-top:22px}
+.ss{display:flex;justify-content:center;gap:22px;margin-top:26px}
+.ss button{width:56px;height:16px;border-radius:9px;background:#3a3840;border:0;transform:rotate(-24deg)}
+.ss span{display:block;text-align:center;font-size:13px;font-weight:700;color:#f4d7df;margin-top:8px}
+.gb button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gb button.on{filter:brightness(1.7)}
+.gb button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0}
+.fact{background:var(--panel);border-radius:14px;padding:14px 16px}
+.fact b{display:block;font-size:30px;line-height:1.1;color:var(--berry)}
+.fact span{font-size:14px;color:var(--soft)}
+.keys{font-size:14px;color:var(--soft)}
+kbd{font:500 13px Rubik,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+.btn{min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:var(--berry);color:#fff;font:500 16px Rubik,sans-serif;cursor:pointer}
+.btn.ghost{background:var(--panel);color:var(--ink)}
+.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.note{font-size:14px;color:var(--soft)}
+
+/* ROM map */
+.map{display:flex;height:56px;border-radius:12px;overflow:hidden;margin:18px 0 10px}
+.map div{display:flex;align-items:center;padding:0 10px;color:#fff;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px;margin-top:14px}
+.legend p{margin:0;font-size:15px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:20px}
+.step{border-top:3px solid var(--berry);padding-top:12px}
+.step p{font-size:15px}
+.alt{background:var(--panel)}
+ol.flash{padding-left:22px;max-width:72ch}ol.flash li{margin-bottom:10px}
+.carts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:18px}
+.cart{background:var(--bg);border-radius:14px;padding:16px;border:1px solid var(--line)}
+.cart b{color:var(--berry)}
+footer{font-size:14px;color:var(--soft)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band">
+  <div class="wrap hero">
+    <div class="gb" id="gb">
+      <div class="bezel">
+        <canvas id="screen" width="160" height="144" aria-label="Game Boy screen"></canvas>
+        <p class="brand"><span class="led" id="led"></span>STORYTELLER &middot; COLOR</p>
+      </div>
+      <div class="pads">
+        <div class="dpad">
+          <button class="u" data-k="6" aria-label="Up"></button>
+          <button class="l" data-k="5" aria-label="Left"></button>
+          <button class="r" data-k="4" aria-label="Right"></button>
+          <button class="d" data-k="7" aria-label="Down"></button>
+        </div>
+        <div></div>
+        <div class="ab"><button class="b" data-k="1" aria-label="B">B</button><button class="a" data-k="0" aria-label="A">A</button></div>
+      </div>
+      <div class="ss">
+        <div><button data-k="2" aria-label="Select"></button><span>SELECT</span></div>
+        <div><button data-k="3" aria-label="Start"></button><span>START</span></div>
+      </div>
+    </div>
+    <div>
+      <h1>A language model that lives in a Game Boy cartridge</h1>
+      <p class="lede">Storyteller is a recurrent network with 330K ternary weights, trained on children's stories, squeezed into a 1&nbsp;MB Game Boy Color ROM. The screen here is the real ROM running in a small emulator: it is writing a story right now, one word at a time, using only the console's 8-bit CPU.</p>
+      <div class="facts">
+        <div class="fact"><b>2.4</b><span>tokens (6 to 7 letters) per second on a Game Boy Color</span></div>
+        <div class="fact"><b>1&nbsp;MB</b><span>whole cartridge: model, code and font</span></div>
+        <div class="fact"><b>2 bits</b><span>per weight: every weight is &minus;1, 0 or +1</span></div>
+        <div class="fact"><b>0</b><span>multiplications in the matrix maths</span></div>
+      </div>
+      <p class="keys">Keys: <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd> d-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Shift</kbd> Select. B returns to the menu, where you can pick an opening line and a temperature.</p>
+      <div class="row">
+        <button class="btn" id="sound" type="button">Turn on sound</button>
+        <button class="btn ghost" id="restart" type="button">Restart</button>
+        <button class="btn ghost" id="dl" type="button" hidden>Download ROM (.zip)</button>
+      </div>
+      <p class="note" id="status">Loading the cartridge&hellip;</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Most of the cartridge is lookup tables</h2>
+    <p>ROM is the one thing a Game Boy has plenty of, so the design spends it freely. Anything that can be precomputed is precomputed. Each token gets its own gate inputs and a row of next-token scores, and the network only runs the parts that depend on what it has written so far.</p>
+    <div class="map" id="map" role="img" aria-label="ROM usage by part"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>How an 8-bit CPU runs a neural network</h2>
+    <p>The Game Boy's Sharp SM83 has no multiply instruction and 32&nbsp;KB of work RAM, and it runs at 8&nbsp;MHz. So the model is a single-layer GRU with 256 hidden units whose weights are all &minus;1, 0 or +1. It was trained with quantization in the loop, so the integer program the cartridge runs is exactly the model that was evaluated.</p>
+    <div class="steps">
+      <div class="step"><h3>Squeeze the state</h3><p>The 256 hidden values are kept as 16-bit numbers and rounded to 6 bits (&minus;31 to 31) before they feed the next matrix product.</p></div>
+      <div class="step"><h3>81 sums per 4 inputs</h3><p>For every group of 4 inputs the CPU writes all 3<sup>4</sup> = 81 possible ternary sums into a table. One stored byte per 4 weights then picks the right sum: four multiply-adds become one 8-bit add.</p></div>
+      <div class="step"><h3>Gates by table</h3><p>Sigmoid and tanh are 256-entry tables. Gate products use quarter-square tables, because a&times;b = &lfloor;(a+b)&sup2;/4&rfloor; &minus; &lfloor;(a&minus;b)&sup2;/4&rfloor;.</p></div>
+      <div class="step"><h3>Pick a word</h3><p>512 scores, plus a precomputed bigram row, go through an exponential table at the chosen temperature. A 16-bit xorshift then draws the next token, which is printed with word wrap.</p></div>
+    </div>
+    <p class="note" style="margin-top:18px">Every token the cartridge prints was checked against a NumPy model of the same integer arithmetic, in two different emulators: whole stories match bit for bit.</p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Playing it on a ModRetro Chromatic</h2>
+    <p>The Chromatic plays real Game Boy Color cartridges, so the ROM needs to go onto a rewritable cart. It is a standard MBC5, CGB-only, 1&nbsp;MB ROM with no save RAM.</p>
+    <ol class="flash">
+      <li>Get <b>storyteller.gbc</b> from the download above, or from whoever shared this page with you.</li>
+      <li>Copy it to a flash cartridge, put the cart in the Chromatic, and power on.</li>
+      <li>Pick an opening line with the d-pad and press A. B goes back to the menu, and SELECT turns the typing sound on or off.</li>
+    </ol>
+    <div class="carts">
+      <div class="cart"><b>EverDrive GB X7 or X5</b><p>Copy the file to the SD card. Chromatic owners report the X7 working.</p></div>
+      <div class="cart"><b>ModRetro Codex Cartridge</b><p>ModRetro's own rewritable cart, flashed with their Chromatic tool. Not tested here: check that it takes a 1&nbsp;MB Game Boy Color ROM.</p></div>
+      <div class="cart"><b>Reflashable MBC5 carts</b><p>Any cart with at least 1&nbsp;MB of flash, written with a programmer such as a GBxCart RW. Avoid the EZ-Flash Junior: Chromatic owners report trouble with Color ROMs over 128&nbsp;KB.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <footer>
+      <p>Trained in JAX on a 4-core CPU with no GPU: about 330M tokens of the TinyStories dataset (Eldan &amp; Li, 2023), using a 512-token vocabulary. Assembled with RGBDS. The emulator on this page was written for this ROM and is not a general-purpose Game Boy emulator.</p>
+    </footer>
+  </div>
+</section>
+
+<script src="gbc.js"></script>
+<script>
+{
+  const screen = document.getElementById('screen');
+  const ctx = screen.getContext('2d');
+  const img = ctx.createImageData(160, 144);
+  const px = new Uint32Array(img.data.buffer);
+  const statusEl = document.getElementById('status');
+  const soundBtn = document.getElementById('sound');
+  const led = document.getElementById('led');
+  let gb = null, rom = null, audio = null, soundOn = false, held = 0, padHeld = 0, autoA = -1;
+
+  const parts = [
+    ['Token embeddings for the gates', 512, '#c4274f'],
+    ['Bigram score table', 256, '#2f6fd6'],
+    ['Ternary weight streams', 80, '#14937a'],
+    ['Token text, code, font, maths tables', 32, '#d98a16'],
+    ['Free', 144, '#9a94a1'],
+  ];
+  const total = parts.reduce((s, p) => s + p[1], 0);
+  document.getElementById('map').innerHTML = parts.map(p =>
+    `<div style="width:${(100 * p[1] / total).toFixed(2)}%;background:${p[2]}">${p[1] >= 80 ? p[1] + ' KB' : ''}</div>`).join('');
+  document.getElementById('legend').innerHTML = parts.map(p =>
+    `<p><i style="background:${p[2]}"></i>${p[0]}: <b>${p[1]} KB</b></p>`).join('');
+
+  function blip(freq, vol, pace) {
+    if (!soundOn || !audio) return;
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    const len = Math.max(0.03, vol * Math.max(pace, 1) / 64);
+    g.gain.setValueAtTime(0.05 * vol / 15 + 0.02, t);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + 0.02);
+  }
+
+  function boot() {
+    gb = new GBC(rom, { onBlip: blip });
+    autoA = 75;   // start a story by itself shortly after boot
+  }
+
+  fetch('storyteller.gbc').then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.arrayBuffer();
+  }).then(buf => {
+    rom = new Uint8Array(buf);
+    boot();
+    statusEl.textContent = 'Running. The first story starts by itself; press B for the menu.';
+    requestAnimationFrame(tick);
+  }).catch(e => { statusEl.textContent = 'Could not load the ROM: ' + e.message; });
+
+  let last = 0, acc = 0;
+  const FRAME = 1000 / 59.73;
+  function tick(now) {
+    if (!last) last = now;
+    acc += Math.min(now - last, 100); last = now;
+    let n = 0;
+    while (acc >= FRAME && n < 4) {
+      if (autoA >= 0) { gb.buttons = autoA <= 4 ? 1 : 0; autoA--; }
+      else gb.buttons = held | padHeld;
+      gb.runFrame(); acc -= FRAME; n++;
+    }
+    if (n) { px.set(gb.frame); ctx.putImageData(img, 0, 0); }
+    requestAnimationFrame(tick);
+  }
+
+  // on-screen buttons
+  for (const b of document.querySelectorAll('.gb button[data-k]')) {
+    const bit = 1 << +b.dataset.k;
+    const down = e => { e.preventDefault(); padHeld |= bit; b.classList.add('on'); autoA = -1; ensureAudio(); };
+    const up = () => { padHeld &= ~bit; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointerleave', up);
+    b.addEventListener('pointercancel', up);
+  }
+  const keymap = { ArrowRight: 4, ArrowLeft: 5, ArrowUp: 6, ArrowDown: 7, KeyX: 0, KeyK: 0, KeyZ: 1, KeyJ: 1, Enter: 3, ShiftLeft: 2, ShiftRight: 2, Backspace: 2 };
+  addEventListener('keydown', e => {
+    if (e.code in keymap && !e.target.closest('input,textarea')) {
+      held |= 1 << keymap[e.code]; autoA = -1; e.preventDefault();
+    }
+  });
+  addEventListener('keyup', e => { if (e.code in keymap) held &= ~(1 << keymap[e.code]); });
+  addEventListener('blur', () => { held = 0; padHeld = 0; });
+
+  function ensureAudio() {
+    if (!soundOn) return;
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch (e) { soundOn = false; soundBtn.textContent = 'Sound unavailable'; }
+  }
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? 'Turn off sound' : 'Turn on sound';
+    ensureAudio();
+  });
+  document.getElementById('restart').addEventListener('click', () => { if (rom) boot(); });
+
+  // ROM download (as a zip: .gbc is not an allowed download type)
+  const crcTable = new Uint32Array(256).map((_, n) => {
+    let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0;
+  });
+  function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    const enc = new TextEncoder(), chunks = [], central = [];
+    let off = 0;
+    for (const [name, data] of files) {
+      const nm = enc.encode(name), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true);
+      h.setUint16(12, 0x5821, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+      c.setUint16(14, 0x5821, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true);
+      c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      chunks.push(h, nm, data); central.push(c, nm);
+      off += 30 + nm.length + data.length;
+    }
+    const cdSize = central.reduce((s, x) => s + x.byteLength, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+    return new Blob([...chunks, ...central, e]);
+  }
+  const dlBtn = document.getElementById('dl');
+  const readme = 'STORYTELLER - a tiny language model for the Game Boy Color\n\n' +
+    'storyteller.gbc is a CGB-only, MBC5, 1 MB ROM with no save RAM.\n' +
+    'Copy it to a flash cartridge (for example an EverDrive GB X7) and play it on a\n' +
+    'Game Boy Color or a ModRetro Chromatic.\n\n' +
+    'Controls: d-pad picks an opening line and temperature, A starts a story,\n' +
+    'B returns to the menu, SELECT toggles the typing sound.\n';
+  if (window.claude && window.claude.use) {
+    window.claude.use('downloads').then(dl => {
+      if (!dl) return;
+      dlBtn.hidden = false;
+      dlBtn.addEventListener('click', () => {
+        if (!rom) return;
+        const blob = zip([['storyteller.gbc', rom], ['README.txt', new TextEncoder().encode(readme)]]);
+        dl.save({ filename: 'storyteller.zip', data: blob }).then(() => {
+          statusEl.textContent = 'Saved storyteller.zip.';
+        }).catch(err => {
+          if (err && err.code === 'declined') return;
+          statusEl.textContent = 'The download is not available here.';
+          if (err && (err.code === 'unavailable' || err.code === 'host_unavailable')) dlBtn.hidden = true;
+        });
+      });
+    }).catch(() => {});
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+ "d": 256,
+ "V": 512,
+ "B": 256,
+ "T": 128,
+ "steps": 4000,
+ "lr": 0.003,
+ "wd": 0.0,
+ "warmup": 200,
+ "quant": 1,
+ "bigram": 1,
+ "init": "",
+ "out": "../runs/d256_q",
+ "eval_every": 500,
+ "seed": 0,
+ "data_offset": 0.0
+}
