@@ -48,6 +48,12 @@ Per token, the CPU runs one GRU step plus the output layer:
 3. **Gates.** The sigmoid and tanh lookups take `clamp((acc >> k) + emb[token])` as their index. The products r*u and z*(h-n) use quarter-square tables.
 4. **Sampling.** Logits plus `bias + (bigram[token] << k)` give a max, an exponential-table weight per token at the chosen temperature, and a 16-bit xorshift draw.
 
+## Poster
+
+[`poster/storyteller_poster.pdf`](poster/storyteller_poster.pdf) is a one-page poster on how this was made: the model's architecture, training, the multiply-free matrix maths, what the CPU does for each token, and where everything sits in ROM and RAM.
+
+[![The poster: architecture, training, optimization, the CPU and memory](poster/preview.png)](poster/storyteller_poster.pdf)
+
 ## Files
 
 ```
@@ -81,6 +87,7 @@ runs/           training logs and weights for both runs (params.pkl, intmodel.np
 release.sh      export, build, emulator and tokenizer checks, samples and GIF in one go
 release/v1/     the first ROM, kept for comparison
 release/v2/     the current ROM with its samples and emulator screenshots
+poster/         one-page PDF poster on how it was made, with a PNG preview
 ```
 
 ## Training
